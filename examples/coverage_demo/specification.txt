@@ -1,0 +1,1 @@
+Stateless 4-bit ALU. Inputs a,b are unsigned 4-bit values. op=0 adds a+b, op=1 subtracts a-b, op=2 computes a AND b, op=3 computes a XOR b. Output y is always masked to the low 4 bits. No clock or state.

@@ -3,8 +3,11 @@ Step 4: Generate Python golden model and compute golden outputs.
 """
 
 import sys
-import io
 import json
+import os
+from pathlib import Path
+import subprocess
+import tempfile
 from typing import Dict, Any, List
 from .llm_client import LLMClient
 
@@ -52,7 +55,11 @@ Create a Python function named '{module_info.get('module_name', 'module')}_golde
 2. Computes and returns the output signals
 3. Implements the exact functionality described
 4. Handles all edge cases properly
-5. Returns outputs as a dictionary with output signal names as keys
+5. Returns outputs as a dictionary with exactly all output signal names as keys
+6. Uses only plain Python functions, arithmetic, bit operations, if/for, and builtins
+7. Uses no imports, attributes, annotations, decorators, file access, or external APIs
+8. Interprets signed inputs as signed Python integers and returns outputs within
+   the declared signed/unsigned range; explicitly mask unsigned finite-width results
 
 Provide ONLY the Python function code, no explanations.
 Start with 'def {module_info.get('module_name', 'module')}_golden(' and include complete implementation.
@@ -78,50 +85,25 @@ Start with 'def {module_info.get('module_name', 'module')}_golden(' and include 
         Returns:
             List of test patterns with golden outputs added
         """
-        results = []
-        
-        # Execute the Python code in a safe namespace
-        namespace = {}
+        request = dict(code=python_code, patterns=test_patterns,
+                       function=module_info.get('module_name', 'module') + '_golden',
+                       signals=module_info.get('signals', []))
+        # Isolated interpreter and minimal environment keep API credentials out
+        # of generated code. Wall/CPU/memory limits bound malformed models.
+        environment = {key: os.environ[key] for key in ('PATH', 'SYSTEMROOT') if key in os.environ}
+        worker = str(Path(__file__).with_name('golden_worker.py'))
+        with tempfile.TemporaryDirectory(prefix='tb-golden-') as directory:
+            process = subprocess.run([sys.executable, '-I', '-S', worker],
+                input=json.dumps(request), text=True, capture_output=True,
+                timeout=8, cwd=directory, env=environment)
         try:
-            exec(python_code, namespace)
-        except Exception as e:
-            print(f"Error executing Python code: {e}")
-            return results
-        
-        # Find the golden function
-        function_name = f"{module_info.get('module_name', 'module')}_golden"
-        golden_func = namespace.get(function_name)
-        
-        if not golden_func:
-            print(f"Error: Could not find function {function_name}")
-            return results
-        
-        # Run each test pattern through the golden model
-        for pattern in test_patterns:
-            try:
-                # Extract input values from the pattern
-                inputs = pattern.get('inputs', pattern)
-                
-                # Call the golden function
-                if isinstance(inputs, dict):
-                    outputs = golden_func(**inputs)
-                else:
-                    # If inputs is not a dict, try to call with positional args
-                    outputs = golden_func(*inputs.values()) if hasattr(inputs, 'values') else golden_func(inputs)
-                
-                # Add outputs to the pattern
-                result = pattern.copy()
-                result['expected_outputs'] = outputs
-                results.append(result)
-            except Exception as e:
-                print(f"Error computing golden output for pattern {pattern}: {e}")
-                result = pattern.copy()
-                result['expected_outputs'] = None
-                result['error'] = str(e)
-                results.append(result)
-        
-        return results
-    
+            response = json.loads(process.stdout)
+        except ValueError:
+            raise ValueError('Golden model worker failed without valid output') from None
+        if process.returncode or 'error' in response:
+            raise ValueError('Golden model evaluation failed: ' + response.get('error', 'worker terminated'))
+        return response['results']
+
     def _extract_python_code(self, text: str) -> str:
         """
         Extract Python code from LLM response.

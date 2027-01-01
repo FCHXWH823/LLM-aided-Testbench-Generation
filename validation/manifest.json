@@ -1,0 +1,235 @@
+{
+  "source_repository": "https://github.com/FCHXWH823/LLM-aided-Testbench-Generation",
+  "base_commit": "cc6cdd3c9db8ecd3dbd24dd6d08b88212914f326",
+  "source_hashes": {
+    "src/__init__.py": "1989d4c8bcd1b732ce1f33e40c63f38d076b641819537c1383e6e7a83301852f",
+    "src/coverage_checker.py": "25ac4681baa58e17c53ea832bdd6797ccdd9eb9ce076e32cd9a7d32edc789ba2",
+    "src/golden_model_generator.py": "b58b9d37c07791931a95c8a394ba10dced57feb84f6820970408a54daca4c4e4",
+    "src/golden_worker.py": "82050de81e73f60bd4d7bb312f2beb99ca17410fc8dde4dadb342536092a8feb",
+    "src/llm_client.py": "8bca84d5f1f710cd9b76fd98b2f4f85c814e58eac859653a202f23a042d4a688",
+    "src/patterns.py": "a899b7ce4ab60727de1bdeaa57e63f57d6618977bc85b1a2969bc245450b4fcc",
+    "src/testbench_generator.py": "caab7de74846d71a7bb843c47932e3fc9308fae8c296bf81446c2cebb9ee62a3",
+    "src/testbench_pipeline.py": "26ff14a9bb7594d57f0fe407faed54304059a57d4c33e01225db08da4d46c30c",
+    "src/testbench_updater.py": "3bcb90a80d2f8337e0e1e5a32451272a92e3a71781d5d835e8d4b050d55e48f9",
+    "main.py": "4d6e3c59dfcc583e0153c05cf78a5337b6496fda2fa6a047ac607425a0e442d7",
+    "LLM_Aided_Testbench_Generation_Modified.ipynb": "db831cdd22bd6cdfca7336b28400e4bcc183c3bbde6161901738d634053b8b33"
+  },
+  "runs": [
+    {
+      "archive": "fresh-generation-20270101.zip",
+      "sha256": "22462e8a74dc4b2557737c23d3c7075ad2ab43624ebd26b35948a715ecdf71a4",
+      "summary": {
+        "status": "targets_met",
+        "coverage_enabled": true,
+        "targets": {
+          "line": 100.0,
+          "toggle01": 100.0,
+          "toggle10": 100.0,
+          "logic": 100.0
+        },
+        "max_refinements": 2,
+        "rounds": [
+          {
+            "round": 0,
+            "directory": "round-00",
+            "patterns": 44,
+            "status": "passed",
+            "checks": {
+              "total": 44,
+              "passed": 44,
+              "failed": 0
+            },
+            "coverage": {
+              "line": {
+                "hit": 5,
+                "missed": 0,
+                "total": 5,
+                "percent": 100.0,
+                "reported_percent": 100
+              },
+              "toggle01": {
+                "hit": 14,
+                "missed": 0,
+                "total": 14,
+                "percent": 100.0,
+                "reported_percent": 100
+              },
+              "toggle10": {
+                "hit": 14,
+                "missed": 0,
+                "total": 14,
+                "percent": 100.0,
+                "reported_percent": 100
+              },
+              "logic": {
+                "hit": 18,
+                "missed": 0,
+                "total": 18,
+                "percent": 100.0,
+                "reported_percent": 100
+              }
+            }
+          }
+        ],
+        "tool_versions": {
+          "iverilog": "Icarus Verilog version 12.0 (stable) ()",
+          "vvp": "Icarus Verilog runtime version 12.0 (stable) ()",
+          "covered": "covered-0.7.10"
+        },
+        "provenance": "live model generation",
+        "golden_model_review": "Model-generated reference requires independent review; structural coverage is not a correctness proof.",
+        "dut_sha256": "6a4aafe66192d99aaab7d8685dde2c63e614317f40f5fe8bae3a2a1360fb249d",
+        "golden_sha256": "0b2da097bb592e5c24540e2c8fbe9f7617314a4e2b43f1c09873a43a82bb6d88"
+      }
+    },
+    {
+      "archive": "coverage-feedback-20270101.zip",
+      "sha256": "c41b8f7f1ced68a53014f1ba947aff0307ee11ed938dcd0e8d51547d95c6d7b2",
+      "summary": {
+        "status": "targets_met",
+        "coverage_enabled": true,
+        "targets": {
+          "line": 100.0,
+          "toggle01": 100.0,
+          "toggle10": 100.0,
+          "logic": 100.0
+        },
+        "max_refinements": 2,
+        "rounds": [
+          {
+            "round": 0,
+            "directory": "round-00",
+            "patterns": 2,
+            "status": "passed",
+            "checks": {
+              "total": 2,
+              "passed": 2,
+              "failed": 0
+            },
+            "coverage": {
+              "line": {
+                "hit": 2,
+                "missed": 3,
+                "total": 5,
+                "percent": 40.0,
+                "reported_percent": 40
+              },
+              "toggle01": {
+                "hit": 5,
+                "missed": 9,
+                "total": 14,
+                "percent": 35.714285714285715,
+                "reported_percent": 36
+              },
+              "toggle10": {
+                "hit": 0,
+                "missed": 14,
+                "total": 14,
+                "percent": 0.0,
+                "reported_percent": 0
+              },
+              "logic": {
+                "hit": 4,
+                "missed": 14,
+                "total": 18,
+                "percent": 22.22222222222222,
+                "reported_percent": 22
+              }
+            }
+          },
+          {
+            "round": 1,
+            "directory": "round-01",
+            "patterns": 36,
+            "status": "passed",
+            "checks": {
+              "total": 36,
+              "passed": 36,
+              "failed": 0
+            },
+            "coverage": {
+              "line": {
+                "hit": 5,
+                "missed": 0,
+                "total": 5,
+                "percent": 100.0,
+                "reported_percent": 100
+              },
+              "toggle01": {
+                "hit": 14,
+                "missed": 0,
+                "total": 14,
+                "percent": 100.0,
+                "reported_percent": 100
+              },
+              "toggle10": {
+                "hit": 14,
+                "missed": 0,
+                "total": 14,
+                "percent": 100.0,
+                "reported_percent": 100
+              },
+              "logic": {
+                "hit": 16,
+                "missed": 2,
+                "total": 18,
+                "percent": 88.88888888888889,
+                "reported_percent": 89
+              }
+            }
+          },
+          {
+            "round": 2,
+            "directory": "round-02",
+            "patterns": 52,
+            "status": "passed",
+            "checks": {
+              "total": 52,
+              "passed": 52,
+              "failed": 0
+            },
+            "coverage": {
+              "line": {
+                "hit": 5,
+                "missed": 0,
+                "total": 5,
+                "percent": 100.0,
+                "reported_percent": 100
+              },
+              "toggle01": {
+                "hit": 14,
+                "missed": 0,
+                "total": 14,
+                "percent": 100.0,
+                "reported_percent": 100
+              },
+              "toggle10": {
+                "hit": 14,
+                "missed": 0,
+                "total": 14,
+                "percent": 100.0,
+                "reported_percent": 100
+              },
+              "logic": {
+                "hit": 18,
+                "missed": 0,
+                "total": 18,
+                "percent": 100.0,
+                "reported_percent": 100
+              }
+            }
+          }
+        ],
+        "tool_versions": {
+          "iverilog": "Icarus Verilog version 12.0 (stable) ()",
+          "vvp": "Icarus Verilog runtime version 12.0 (stable) ()",
+          "covered": "covered-0.7.10"
+        },
+        "provenance": "live refinement of saved artifacts",
+        "golden_model_review": "Model-generated reference requires independent review; structural coverage is not a correctness proof.",
+        "dut_sha256": "6a4aafe66192d99aaab7d8685dde2c63e614317f40f5fe8bae3a2a1360fb249d",
+        "golden_sha256": "6e56ce45a50d10c7f5f949a5de10abef16e5773d958ada9c46c774d9d76e69ba"
+      }
+    }
+  ]
+}
