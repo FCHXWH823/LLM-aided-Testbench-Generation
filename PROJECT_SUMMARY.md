@@ -1,239 +1,35 @@
-# Project Summary: LLM-aided Testbench Generation
+# Project summary
 
-## Overview
+The flow now closes the loop from generated test patterns to real EDA coverage
+feedback. The CLI and notebook import the same implementation.
 
-This project implements a complete **LLM-aided testbench generation system** for Verilog hardware designs. The system automates the creation of comprehensive testbenches with golden reference outputs, following a 5-step pipeline.
+## Responsibilities
 
-## Implementation Details
+| Component | Responsibility |
+|---|---|
+| `src/testbench_generator.py` | Initial model stimulus, strict JSON parsing, additional input requests from measured missed coverage |
+| `src/patterns.py` | Supported interface extraction, range checks, stable deduplication, deterministic stimulus/check rendering |
+| `src/golden_model_generator.py` | Generate a reference from specification and interface; evaluate every input |
+| `src/golden_worker.py` | Pure-function validation and bounded child execution without API credentials |
+| `src/testbench_updater.py` | Insert all output comparisons from computed expected values |
+| `src/coverage_checker.py` | Icarus compile/simulate, VCD preparation, DUT-only Covered scoring, exact metric counts and command logs |
+| `src/testbench_pipeline.py` | Freeze DUT/oracle, accumulate patterns, enforce iteration limits, stop truthfully and save evidence |
+| `src/llm_client.py` | Responses API, bounded requests, final text/usage records, no credential output or silent provider retries |
+| `main.py` | Fresh generation, no-key replay and live refinement of saved artifacts; meaningful exit status |
 
-### Core Components
+The original MUX and adder inputs are retained. `examples/coverage_demo` adds an
+explicitly authored ALU baseline for offline use. The notebook replaces embedded
+legacy classes with these shared modules and provides educational stage notes.
 
-#### 1. **LLM Client** (`src/llm_client.py`)
-- Interfaces with OpenAI's API (extensible to other providers)
-- Handles API key management and error handling
-- Provides unified interface for LLM interactions
+No-key runs require explicit saved artifacts. Generation without credentials
+fails rather than fabricating an empty mock testbench. Functional failures stop
+refinement; errors computing golden outputs cannot silently drop tests.
 
-#### 2. **Testbench Generator** (`src/testbench_generator.py`)
-- **Step 3 Implementation**: Generates Verilog testbench with test patterns
-- Extracts module information (name, inputs, outputs) from Verilog code
-- Uses LLM to create comprehensive test patterns covering:
-  - Corner cases (all 0s, all 1s)
-  - Boundary values
-  - Typical use cases
-  - Random values for thorough testing
-- Generates testbench skeleton without expected outputs
+Coverage is structural evidence from actual tool execution. It does not prove
+correctness, completeness of a specification, or independence/accuracy of a
+model-generated reference. The automated harness supports the stateless
+combinational subset documented in [README](README.md).
 
-#### 3. **Golden Model Generator** (`src/golden_model_generator.py`)
-- **Step 4 Implementation**: Creates Python reference implementation
-- Converts natural language description to executable Python code
-- Executes test patterns through the Python model
-- Captures expected outputs for verification
-- Includes robust error handling for model execution
-
-#### 4. **Testbench Updater** (`src/testbench_updater.py`)
-- **Step 5 Implementation**: Enhances testbench with verification logic
-- Injects expected outputs from golden model
-- Adds pass/fail checking for each test case
-- Implements test summary reporting
-- Maintains proper Verilog formatting
-
-#### 5. **Pipeline Orchestrator** (`src/testbench_pipeline.py`)
-- Coordinates all steps in the generation process
-- Manages file I/O for all artifacts
-- Provides comprehensive progress reporting
-- Implements graceful degradation (mock mode when LLM unavailable)
-
-### User Interface
-
-#### 1. **Command-Line Interface** (`main.py`)
-- User-friendly CLI with multiple options
-- Support for custom input files or built-in examples
-- Configurable LLM model and provider
-- Clear error messages and guidance
-
-#### 2. **Interactive Demo** (`demo.py`)
-- Showcases the complete workflow with two examples
-- Educational step-by-step progression
-- Works in both LLM and mock modes
-
-### Testing Infrastructure
-
-#### Unit Tests (`tests/`)
-- **test_module_extraction.py**: Tests Verilog parsing and information extraction
-- **test_golden_model.py**: Tests Python code generation and execution
-- **test_pipeline.py**: Integration tests for the complete pipeline
-
-All tests pass successfully and provide good coverage of core functionality.
-
-### Documentation
-
-#### 1. **README.md**
-- Project overview and features
-- Installation instructions
-- Usage examples
-- Configuration options
-- Troubleshooting guide
-
-#### 2. **USAGE_GUIDE.md**
-- Detailed step-by-step workflow
-- Input file format specifications
-- Output file descriptions
-- Advanced usage scenarios
-- Best practices
-
-#### 3. **PROJECT_SUMMARY.md** (this file)
-- Technical implementation details
-- Architecture overview
-- Component descriptions
-
-### Example Files
-
-The project includes two complete examples:
-
-1. **2-to-1 Multiplexer** (Simple combinational logic)
-   - `examples/input/mux_description.txt`
-   - `examples/input/mux2to1.v`
-
-2. **4-bit Adder** (Multi-bit arithmetic)
-   - `examples/input/description.txt`
-   - `examples/input/adder4bit.v`
-
-## 5-Step Pipeline Flow
-
-```
-Step 1: Natural Language Description Input
-              ↓
-Step 2: Verilog Code Input
-              ↓
-Step 3: LLM generates testbench with test patterns (no outputs)
-    → Output: testbench_initial.v
-              ↓
-Step 4: LLM generates Python golden model
-        Execute test patterns → get expected outputs
-    → Output: golden_model.py, test_patterns_with_golden.json
-              ↓
-Step 5: Update testbench with verification logic
-    → Output: testbench_final.v
-```
-
-## Key Features Implemented
-
-✅ **Complete 5-step pipeline** as specified in requirements
-✅ **LLM-powered generation** with OpenAI integration
-✅ **Graceful degradation** - works in mock mode without API key
-✅ **Comprehensive test patterns** generated by LLM
-✅ **Python golden model** from natural language description
-✅ **Automated verification logic** with pass/fail tracking
-✅ **Multiple input methods** (CLI arguments, example mode)
-✅ **Extensive documentation** (README, usage guide, inline comments)
-✅ **Test suite** with unit and integration tests
-✅ **Interactive demo** for educational purposes
-✅ **Example files** for two different module types
-
-## File Structure
-
-```
-LLM-aided-Testbench-Generation/
-├── src/                          # Core implementation
-│   ├── llm_client.py            # LLM API interface
-│   ├── testbench_generator.py   # Step 3: Testbench + patterns
-│   ├── golden_model_generator.py # Step 4: Python model + outputs
-│   ├── testbench_updater.py     # Step 5: Add verification
-│   └── testbench_pipeline.py    # Orchestrator
-├── tests/                        # Test suite
-│   ├── test_module_extraction.py
-│   ├── test_golden_model.py
-│   └── test_pipeline.py
-├── examples/                     # Example inputs/outputs
-│   ├── input/                   # Sample Verilog modules
-│   └── output/                  # Generated testbenches
-├── main.py                       # CLI entry point
-├── demo.py                       # Interactive demo
-├── requirements.txt              # Python dependencies
-├── config.yaml                   # Configuration
-├── .gitignore                   # Git ignore rules
-├── README.md                     # Main documentation
-├── USAGE_GUIDE.md               # Detailed usage guide
-└── PROJECT_SUMMARY.md           # This file
-```
-
-## Technology Stack
-
-- **Language**: Python 3.7+
-- **LLM Provider**: OpenAI API (GPT-4, GPT-3.5-turbo)
-- **Testing**: Python unittest framework
-- **Target HDL**: Verilog
-- **Golden Model**: Python
-
-## Usage Examples
-
-### Quick Start
-```bash
-# Run with built-in example
-python main.py --example
-
-# Run with custom files
-python main.py --description desc.txt --verilog module.v
-
-# Interactive demo
-python demo.py
-```
-
-### Running Tests
-```bash
-# Run all tests
-python -m unittest discover tests/
-
-# Run specific test
-python -m unittest tests.test_pipeline
-```
-
-### With LLM API Key
-```bash
-export OPENAI_API_KEY='your-api-key'
-python main.py --example
-```
-
-## Extensibility
-
-The system is designed for easy extension:
-
-1. **Add new LLM providers**: Implement new methods in `LLMClient`
-2. **Custom test strategies**: Extend `TestbenchGenerator`
-3. **Additional verification**: Enhance `TestbenchUpdater`
-4. **New output formats**: Modify pipeline outputs
-
-## Limitations & Future Enhancements
-
-### Current Limitations
-- Focuses on combinational logic (sequential circuits need additional work)
-- Python golden model assumes simple input/output relationships
-- Verilog parsing is regex-based (could use proper parser)
-
-### Potential Enhancements
-- Support for sequential circuits and state machines
-- Waveform generation and visualization
-- Coverage analysis
-- Integration with formal verification tools
-- Support for SystemVerilog
-- GUI interface
-- Cloud deployment
-
-## Testing Status
-
-✅ All 9 unit and integration tests pass
-✅ Module extraction works correctly
-✅ Golden model generation and execution functions properly
-✅ Pipeline runs end-to-end successfully
-✅ Mock mode works when LLM unavailable
-
-## Conclusion
-
-This implementation successfully delivers a complete LLM-aided testbench generation system that meets all requirements specified in the problem statement:
-
-1. ✅ Accepts natural language description and Verilog code
-2. ✅ Generates testbench with comprehensive test patterns (Step 3)
-3. ✅ Creates Python golden model and computes expected outputs (Step 4)
-4. ✅ Updates testbench with verification logic (Step 5)
-
-The system is production-ready for combinational logic designs and provides a solid foundation for future enhancements.
+Read [USAGE_GUIDE](USAGE_GUIDE.md) for the executable learning sequence and
+[VALIDATION](VALIDATION.md) for real-model measurements and reproducible evidence.
+The existing presentation is retained; it predates the coverage extension.

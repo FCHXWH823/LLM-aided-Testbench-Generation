@@ -1,154 +1,83 @@
 #!/usr/bin/env python3
-"""
-Main CLI for LLM-aided Testbench Generation
-
-Usage:
-    python main.py --description <desc_file> --verilog <verilog_file> [options]
-    
-    Or run with example:
-    python main.py --example
-"""
-
+"""Run generation, self-checking simulation and bounded coverage refinement."""
 import argparse
-import sys
 import os
+from pathlib import Path
+import sys
+from src.coverage_checker import validate_targets
+from src.llm_client import redact
 from src.testbench_pipeline import TestbenchPipeline
-import subprocess
 
-def main():
-    parser = argparse.ArgumentParser(
-        description='LLM-aided Testbench Generation',
-        formatter_class=argparse.RawDescriptionHelpFormatter,
-        epilog="""
-Examples:
-  # Run with custom input files
-  python main.py --description examples/input/description.txt --verilog examples/input/module.v
-  
-  # Run with example files
-  python main.py --example
-  
-  # Specify custom output directory
-  python main.py --example --output my_output
-  
-  # Use specific LLM model
-  python main.py --example --model gpt-3.5-turbo
-        """
-    )
-    
-    parser.add_argument('--description', '-d', 
-                       default='examples/input/mux_description.txt',
-                       help='Path to file containing natural language description')
-    parser.add_argument('--verilog', '-v', 
-                       default='examples/input/mux2to1.v',
-                       help='Path to Verilog module file to be tested')
-    parser.add_argument('--output', '-o', 
-                       default='examples/output',
-                       help='Output directory for generated files (default: examples/output)')
-    parser.add_argument('--model', '-m',
-                       default='gpt-4o',
-                       help='LLM model to use (default: gpt-4)')
-    parser.add_argument('--provider',
-                       default='openai',
-                       choices=['openai'],
-                       help='LLM provider (default: openai)')
-    parser.add_argument('--api-key',
-                       default=os.environ.get('TbGeneration'),
-                       help='API key for LLM provider (overrides OPENAI_API_KEY env var)')
-    parser.add_argument('--example', '-e',
-                       action='store_true',
-                       help='Run with built-in example')
-    
-    args = parser.parse_args()
-    
-    # Determine input source
-    if args.example:
-        print("Running with example inputs...")
-        description = """A 2-to-1 multiplexer (MUX).
-The module takes two 1-bit input signals (a and b) and one 1-bit select signal (sel).
-When sel is 0, the output y should be equal to input a.
-When sel is 1, the output y should be equal to input b.
-This is a combinational logic circuit."""
-        
-        verilog_code = """module mux2to1 (
-    input wire a,
-    input wire b,
-    input wire sel,
-    output wire y
-);
-    assign y = sel ? b : a;
-endmodule"""
-        
-    else:
-        # Check if required arguments are provided
-        if not args.description or not args.verilog:
-            parser.error("--description and --verilog are required when not using --example")
-        
-        # Read description file
-        try:
-            with open(args.description, 'r') as f:
-                description = f.read()
-        except FileNotFoundError:
-            print(f"Error: Description file not found: {args.description}")
-            sys.exit(1)
-        except Exception as e:
-            print(f"Error reading description file: {e}")
-            sys.exit(1)
-        
-        # Read Verilog file
-        try:
-            with open(args.verilog, 'r') as f:
-                verilog_code = f.read()
-        except FileNotFoundError:
-            print(f"Error: Verilog file not found: {args.verilog}")
-            sys.exit(1)
-        except Exception as e:
-            print(f"Error reading Verilog file: {e}")
-            sys.exit(1)
-    
-    # Initialize pipeline
-    pipeline = TestbenchPipeline(
-        api_key=args.api_key,
-        model=args.model,
-        provider=args.provider
-    )
-    
-    # Check if LLM is configured
-    if not pipeline.llm_client.is_available():
-        print("\n" + "=" * 80)
-        print("WARNING: LLM API Key Not Configured")
-        print("=" * 80)
-        print("To use the full LLM-powered generation, set your API key:")
-        print("  export OPENAI_API_KEY='your-api-key-here'")
-        print("Or use the --api-key option.")
-        print("\nContinuing with mock generation for demonstration...")
-        print("=" * 80 + "\n")
-    
-    # Run the pipeline
+HERE = Path(__file__).resolve().parent
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--description', '-d', type=Path)
+    parser.add_argument('--verilog', '-v', type=Path)
+    parser.add_argument('--output', '-o', default='examples/output', type=Path)
+    parser.add_argument('--model', '-m', default='gpt-4.1-mini')
+    parser.add_argument('--provider', choices=['openai'], default='openai')
+    credentials = parser.add_mutually_exclusive_group()
+    credentials.add_argument('--api-key', help='Prefer OPENAI_API_KEY or --api-key-file to avoid shell history')
+    credentials.add_argument('--api-key-file', type=Path, help='Read a plain key without printing it')
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument('--example', '-e', action='store_true', help='Generate tests for the built-in MUX')
+    source.add_argument('--replay', type=Path, help='Recheck saved DUT/specification/patterns/golden model; no API calls')
+    source.add_argument('--refine-from', type=Path, help='Recheck a saved run, then ask a model to add patterns using its coverage gaps')
+    parser.add_argument('--no-coverage', action='store_true', help='Run golden checks without Covered')
+    parser.add_argument('--coverage-target', action='append', metavar='METRIC=PERCENT',
+                        help='Repeat for line, toggle01, toggle10, logic. Default: line=100')
+    parser.add_argument('--max-refinements', type=int, default=None,
+                        help='Additional model pattern requests after initial generation (default 2, replay 0)')
+    parser.add_argument('--tool-timeout', type=float, default=30)
+    args = parser.parse_args(argv)
+    key = None
     try:
-        result = pipeline.run(description, verilog_code, args.output)
-        print("\n✓ Testbench generation completed successfully!")
-        # Step 5: Update testbench with golden outputs
-        print("\n[Step 6] iverilog simulation of the final testbench and golden verilog model...")
-        iverilog_command = f"iverilog -g2012 -o {args.output}/out.vvp {args.verilog} {args.output}/testbench_final.v"
-        print("Testbench Compilation......")
-        result = subprocess.run(iverilog_command, shell=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=120)
-        if result.stderr:
-            print(f"Compilation error: {result.stderr}")
+        if args.replay and (args.api_key or args.api_key_file):
+            parser.error('Replay does not accept API credentials')
+        key = args.api_key or (args.api_key_file.read_text().strip() if args.api_key_file else None)
+        if args.api_key_file and (not key or any(c.isspace() for c in key)):
+            raise ValueError('API key file must contain one plain key')
+        saved = args.replay or args.refine_from
+        if args.refine_from and (args.verilog or args.description):
+            parser.error('--refine-from preserves the saved DUT/specification; do not override them')
+        if saved:
+            verilog = args.verilog or saved/'dut.v'
+            specification = args.description or saved/'specification.txt'
+        elif args.example:
+            if args.verilog or args.description:
+                parser.error('--example cannot be combined with custom input files')
+            verilog = HERE/'examples/input/mux2to1.v'
+            specification = HERE/'examples/input/mux_description.txt'
         else:
-            print("Testbench Simulation......")
-            result = subprocess.run(f"vvp {args.output}/out.vvp", shell=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=120)
-            if result.stdout:
-                print(f"result:\n{result.stdout}")
-        
-        
-        return 0
-    except Exception as e:
-        print(f"\n✗ Error during testbench generation: {e}")
-        import traceback
-        traceback.print_exc()
+            if not args.verilog or not args.description:
+                parser.error('Provide --description and --verilog, or use --example / --replay')
+            verilog, specification = args.verilog, args.description
+        targets = {}
+        for target in args.coverage_target or ['line=100']:
+            name, value = target.split('=', 1)
+            if name in targets:
+                raise ValueError('Duplicate coverage target: ' + name)
+            targets[name] = float(value)
+        validate_targets(targets)
+        refinements = args.max_refinements if args.max_refinements is not None else (0 if args.replay else 2)
+        # Replay explicitly overrides environment credentials and never generates.
+        pipeline = TestbenchPipeline(api_key=key, model=args.model, provider=args.provider)
+        result = pipeline.run(specification.read_text(), verilog.read_text(), str(args.output),
+            coverage=not args.no_coverage, targets=targets, max_refinements=refinements,
+            tool_timeout=args.tool_timeout, saved_artifacts=saved,
+            refine_saved_artifacts=bool(args.refine_from))
+        status = result['summary']['status']
+        if status in {'targets_met', 'simulation_passed'}:
+            return 0
+        if status in {'budget_exhausted', 'no_new_patterns', 'target_not_applicable'}:
+            return 2
+        return 1
+    except (OSError, ValueError, RuntimeError) as error:
+        print('Flow failed: ' + redact(str(error), key or os.getenv('OPENAI_API_KEY', '')), file=sys.stderr)
         return 1
 
 
 if __name__ == '__main__':
-    # print(os.environ.get('TbGeneration'))
     sys.exit(main())

@@ -1,266 +1,222 @@
 # LLM-aided Testbench Generation
 
-An automated testbench generation system that leverages Large Language Models (LLMs) to create comprehensive Verilog testbenches with golden reference outputs.
+Generate input patterns and a Python reference from a natural-language
+specification, run a self-checking Verilog simulation, and improve DUT coverage
+using measured feedback from Icarus Verilog and Covered.
 
-## Overview
+## Flow
 
-This project automates the creation of Verilog testbenches by:
-1. Accepting a natural language description of a Verilog module
-2. Taking the Verilog code to be tested (which may contain bugs)
-3. Generating a comprehensive testbench with all possible test patterns using LLM
-4. Creating a Python golden reference model from the natural language description
-5. Computing expected outputs by running test patterns through the Python model
-6. Updating the testbench with verification logic and expected outputs
-
-## Features
-
-✨ **5-Step Automated Pipeline:**
-- **Step 1-2**: Input handling (natural language description + Verilog code)
-- **Step 3**: LLM-generated testbench with comprehensive test patterns
-- **Step 4**: Python golden model generation and golden output computation
-- **Step 5**: Testbench enhancement with verification logic
-
-🎯 **Comprehensive Testing:**
-- Corner cases and boundary values
-- Typical use cases
-- Edge cases
-- Random test patterns
-
-🔍 **Verification Features:**
-- Automatic pass/fail checking
-- Test summary reporting
-- Detailed output comparison
-
-## Project Structure
-
+```mermaid
+flowchart TD
+    A[Specification + unchanged DUT RTL] --> B[LLM: initial input patterns]
+    A --> C[LLM: Python golden model from specification and interface]
+    B --> D[Validate and save JSON patterns]
+    C --> E[Compute expected outputs in a bounded Python worker]
+    D --> E
+    E --> F[Render stimulus and checks for every output]
+    F --> G[Icarus: compile and simulate, save VCD]
+    G --> H[Covered: DUT line, toggle and expression coverage]
+    H --> I{Golden checks pass and coverage targets met?}
+    I -->|Yes| J[Save results and stop]
+    I -->|Functional or tool failure| K[Save evidence for diagnosis and stop]
+    I -->|Coverage gaps and budget left| L[LLM: add patterns using actual missed coverage]
+    L --> D
 ```
-LLM-aided-Testbench-Generation/
-├── src/
-│   ├── __init__.py                 # Package initialization
-│   ├── llm_client.py               # LLM API client
-│   ├── testbench_generator.py     # Step 3: Generate testbench with patterns
-│   ├── golden_model_generator.py  # Step 4: Python golden model generation
-│   ├── testbench_updater.py       # Step 5: Add verification logic
-│   └── testbench_pipeline.py      # Main orchestrator
-├── examples/
-│   ├── input/                      # Example input files
-│   │   ├── description.txt         # Natural language description
-│   │   ├── adder4bit.v            # Example Verilog module
-│   │   ├── mux_description.txt    # MUX description
-│   │   └── mux2to1.v              # MUX Verilog module
-│   └── output/                     # Generated outputs (created at runtime)
-├── main.py                         # CLI entry point
-├── requirements.txt                # Python dependencies
-├── config.yaml                     # Configuration file
-└── README.md                       # This file
-```
+
+The DUT and golden model stay fixed during refinement. All old input patterns
+are preserved; additional patterns are validated and deduplicated. Every round
+recomputes golden outputs, renders all checks, simulates the accumulated suite,
+and measures the resulting DUT waveform. Golden mismatches stop the loop;
+the system does not rewrite the reference to match buggy RTL.
+
+The original model-authored testbench is retained for inspection. The executable
+stimulus and final checks are rendered from the validated JSON so that coverage,
+reference outputs, and functional checking use the same inputs. No extra model
+call is needed to insert comparisons.
 
 ## Installation
 
-1. **Clone the repository:**
+Python 3.10+ on Linux/WSL or macOS; Icarus Verilog and Covered in `PATH`.
+
 ```bash
 git clone https://github.com/FCHXWH823/LLM-aided-Testbench-Generation.git
 cd LLM-aided-Testbench-Generation
-```
-
-2. **Install dependencies:**
-```bash
+python -m venv .venv
+source .venv/bin/activate
 pip install -r requirements.txt
+
+# Debian/Ubuntu/Colab
+sudo apt-get update
+sudo apt-get install -y iverilog covered
 ```
 
-3. **Set up API key (for LLM-powered generation):**
-```bash
-export OPENAI_API_KEY='your-api-key-here'
-```
+Check tool availability with `iverilog -V`, `vvp -V`, and `covered -v`.
+Covered 0.7.10 and Icarus 12.0 are used in the validation examples. A compatible
+installation is required on macOS; this repository does not install EDA tools
+into the system automatically.
 
-Or use the `--api-key` command line option.
+## No-key coverage demonstration
 
-## Usage
-
-### Quick Start with Example
-
-Run the tool with the built-in example:
-
-```bash
-python main.py --example
-```
-
-This will generate a testbench for a 2-to-1 multiplexer and save outputs to `examples/output/`.
-
-### Custom Input Files
-
-Use your own Verilog module and description:
+The bundled 4-bit ALU fixture has an authored specification, RTL, reference model
+and two initial patterns. It is explicitly not attributed to an LLM run.
 
 ```bash
-python main.py --description examples/input/description.txt \
-               --verilog examples/input/adder4bit.v \
-               --output my_output
+python main.py --replay examples/coverage_demo \
+  --output examples/output/coverage-baseline
 ```
 
-### Command Line Options
+The baseline tests pass but exercise only addition: measured line coverage is
+2/5 = **40%**. The default target is `line=100`; this command therefore exits
+with code **2**, indicating an unmet target, while retaining the real reports.
+Replay does not contact any provider, even when an API key is in the environment.
 
-```
-usage: main.py [-h] [--description DESCRIPTION] [--verilog VERILOG]
-               [--output OUTPUT] [--model MODEL] [--provider {openai}]
-               [--api-key API_KEY] [--example]
+## Live generation and feedback
 
-Options:
-  -h, --help            Show help message
-  -d, --description     Path to natural language description file
-  -v, --verilog         Path to Verilog module file
-  -o, --output          Output directory (default: examples/output)
-  -m, --model           LLM model to use (default: gpt-4)
-  --provider            LLM provider (default: openai)
-  --api-key             API key (overrides environment variable)
-  -e, --example         Run with built-in example
-```
-
-## Example Workflow
-
-### Input Files
-
-**Natural Language Description** (`description.txt`):
-```
-A 2-to-1 multiplexer (MUX).
-The module takes two 1-bit input signals (a and b) and one 1-bit select signal (sel).
-When sel is 0, the output y should be equal to input a.
-When sel is 1, the output y should be equal to input b.
-```
-
-**Verilog Module** (`mux2to1.v`):
-```verilog
-module mux2to1 (
-    input wire a,
-    input wire b,
-    input wire sel,
-    output wire y
-);
-    assign y = sel ? b : a;
-endmodule
-```
-
-### Generated Outputs
-
-The tool generates four main files:
-
-1. **`testbench_initial.v`**: Initial testbench with test patterns (no verification)
-2. **`golden_model.py`**: Python reference implementation
-3. **`test_patterns_with_golden.json`**: Test patterns with expected outputs
-4. **`testbench_final.v`**: Complete testbench with verification logic
-
-### Running the Generated Testbench
-
-To simulate the generated testbench with a Verilog simulator:
+Set `OPENAI_API_KEY` outside source code, or read one plain key from a local file:
 
 ```bash
-# Using Icarus Verilog
-iverilog -o sim examples/input/mux2to1.v examples/output/testbench_final.v
-vvp sim
+python main.py --example \
+  --api-key-file /path/to/api-key.txt \
+  --output examples/output/mux-live
 
-# Using ModelSim
-vlog examples/input/mux2to1.v examples/output/testbench_final.v
-vsim -c work.testbench -do "run -all; quit"
+python main.py \
+  --description examples/coverage_demo/specification.txt \
+  --verilog examples/coverage_demo/dut.v \
+  --api-key-file /path/to/api-key.txt \
+  --coverage-target line=100 \
+  --coverage-target toggle01=100 \
+  --coverage-target toggle10=100 \
+  --coverage-target logic=100 \
+  --max-refinements 2 \
+  --output examples/output/alu-live
 ```
 
-## Pipeline Details
+The current provider is OpenAI, with `gpt-4.1-mini` as the default; select another
+compatible text model using `--model`. Each new run makes two initial requests
+(patterns and golden model) plus at most `--max-refinements` requests for extra
+patterns. Requests use the Responses API with `store=False`, a 6,000-token pattern
+response limit, a 3,000-token golden response limit, and no automatic retries.
+They use your provider account and incur its normal API usage.
 
-### Step 3: Testbench Generation
-- Analyzes the Verilog module structure
-- Generates comprehensive test patterns covering:
-  - Corner cases (all 0s, all 1s)
-  - Boundary values
-  - Typical cases
-  - Random values
-- Creates testbench skeleton with test pattern application
+To improve an existing saved run or the teaching fixture, keep its DUT and golden
+model and start directly from its measured gaps:
 
-### Step 4: Golden Model Generation
-- Converts natural language description to Python code
-- Implements the expected functionality
-- Runs all test patterns through the Python model
-- Captures expected outputs for each test case
-
-### Step 5: Testbench Update
-- Injects verification logic into the testbench
-- Adds expected output comparisons
-- Implements pass/fail tracking
-- Generates test summary report
-
-## Configuration
-
-Edit `config.yaml` to customize:
-
-```yaml
-llm:
-  provider: "openai"
-  model: "gpt-4"
-  temperature: 0.3
-  max_tokens: 4000
-
-generation:
-  output_dir: "examples/output"
-  save_intermediate: true
-
-testbench:
-  include_summary: true
-  verbose_output: true
-```
-
-## Requirements
-
-- Python 3.7+
-- OpenAI API access (or compatible LLM provider)
-- (Optional) Verilog simulator for testing generated testbenches
-
-## Supported LLM Providers
-
-Currently supported:
-- OpenAI (GPT-4, GPT-3.5-turbo, etc.)
-
-Future support planned:
-- Anthropic Claude
-- Other OpenAI-compatible APIs
-
-## Troubleshooting
-
-### LLM API Key Not Configured
-
-If you see a warning about missing API key:
-```
-WARNING: LLM API Key Not Configured
-```
-
-Set your API key:
 ```bash
-export OPENAI_API_KEY='your-api-key-here'
+python main.py --refine-from examples/coverage_demo \
+  --api-key-file /path/to/api-key.txt \
+  --coverage-target line=100 \
+  --max-refinements 2 \
+  --output examples/output/alu-refined
 ```
 
-Or use the `--api-key` option:
+This first rechecks the saved patterns with real tools, then requests additional
+patterns only if targets are unmet. It never regenerates the saved reference.
+Use a new or empty output directory for every run. Saved snapshots remain
+replayable with `--replay PATH --output NEW_PATH` and no key.
+
+## Results and intermediate evidence
+
+```text
+output/
+  specification.txt              # requirement used for this run
+  dut.v                          # unchanged input RTL
+  module_info.json               # declared interface and widths
+  llm_initial_response.txt        # live initial response, when generated
+  testbench_llm_initial.v         # model-authored stimulus, for inspection
+  testbench_initial.v             # harness rendered from validated patterns
+  golden_model.py                 # one frozen reference
+  test_patterns.json              # latest accumulated inputs
+  test_patterns_with_golden.json  # latest expected outputs
+  testbench_final.v               # latest self-checking harness
+  llm_calls.json                 # prompts/final text/usage, no credentials
+  run_summary.json               # status, targets, versions, hashes, per-round counts
+  round-00/                      # one directory per measured suite
+    dut.v
+    testbench_final.v
+    test_patterns.json
+    test_patterns_with_golden.json
+    simulation.log
+    waveform_raw.vcd
+    waveform.vcd                 # comments removed for Covered compatibility
+    coverage.cdd
+    coverage_summary.rpt
+    coverage_detail.rpt          # missed lines, transitions, expression conditions
+    commands.json               # actual argv, exit codes, stdout/stderr, timeouts
+    result.json
+    feedback_prompt.txt         # actual report supplied to a refinement, if any
+    proposed_additions.json     # model-proposed additional patterns, if any
+```
+
+Only DUT RTL is passed to `covered score` with the simulation instance `tb.dut`.
+Testbench counters and checks do not inflate DUT coverage. Reported percentages
+are derived from hit/miss/total counts; a zero denominator remains **N/A**. The
+original rounded percentage from Covered is also retained.
+
+Read the evidence in this order: compilation → simulation summary and golden
+comparison → coverage counts → missed coverage → proposed additional inputs →
+next round. A passing simulation, high structural coverage, and a correct
+specification are different kinds of evidence. A model-generated golden model
+requires independent review; matching it is not a proof that the design meets
+the intended requirements. Unreachable targets can legitimately remain unmet.
+
+## Controls and exit status
+
+Run `python main.py --help` for the complete CLI. Main controls:
+
+| Control | Meaning |
+|---|---|
+| `--coverage-target METRIC=PERCENT` | Repeat for `line`, `toggle01`, `toggle10`, `logic`; default is `line=100` |
+| `--max-refinements N` | 0–10 additional pattern requests; default 2, replay 0 |
+| `--tool-timeout SECONDS` | Positive time limit per EDA command; default 30 |
+| `--no-coverage` | Run golden comparison without Covered; makes no coverage claim |
+| `--replay DIR` | Recheck saved artifacts without model calls |
+| `--refine-from DIR` | Recheck saved artifacts, then improve them with model feedback |
+| `--api-key-file FILE` | Read a plain local key; never copy it into the output |
+
+| Exit | Result |
+|---|---|
+| 0 | Golden checks and selected coverage targets met, or simulation passed with coverage explicitly disabled |
+| 1 | Compilation/simulation/coverage/oracle/provider/configuration failure, or functional mismatches |
+| 2 | Target unmet after the budget, no novel patterns, or a requested metric is N/A |
+
+No-key generation fails explicitly; it does not fabricate mock success. Tool
+failures and missing reports do not become zero/100% coverage. `config.yaml`
+documents reference defaults; it is not loaded automatically by the CLI.
+
+## Supported subset
+
+Automatic harness generation currently supports one self-contained, stateless
+combinational module with ANSI ports and literal numeric packed widths. Signed
+ports and multiple outputs are supported. Pattern values are validated against
+port widths. Parameters, includes, multi-module designs, sequential protocols,
+latches and arbitrary SystemVerilog features are outside this automated flow.
+Some valid SystemVerilog is also unsupported by Covered's older parser; preserve
+and inspect its error rather than assuming a measured result.
+
+The generated Python reference runs in an isolated child interpreter with a
+minimal environment, pure-function syntax restrictions, a wall timeout and
+POSIX CPU/memory/file limits. This is an educational runner, not a general OS
+security sandbox. The golden worker receives no API credentials. Keys are
+excluded from saved provider records and error messages. Keep secrets outside
+the repository.
+
+## Notebook, tests, and validated runs
+
+`LLM_Aided_Testbench_Generation_Modified.ipynb` uses the same `src/` implementation
+instead of embedding an older duplicate pipeline. It explains the stages, runs
+an offline baseline, displays missed coverage, and provides opt-in live generation
+and refinement cells. Open it from a checkout containing this coverage update;
+a GitHub/Colab link only gets the update after it is pushed to the selected ref.
+
 ```bash
-python main.py --example --api-key your-api-key-here
+python -m unittest discover -s tests -v
 ```
 
-### Module Information Extraction Issues
+Tests cover actual Icarus/Covered execution, feedback refinement with clearly
+labeled model fixtures, signed inputs, malformed patterns, failing oracles,
+functional mismatches, timeouts, missing tools, replay and exit status. EDA tests
+are skipped when tools are absent; unit tests never make paid model requests.
+Real API run results are documented in [VALIDATION.md](VALIDATION.md).
 
-If the tool has trouble extracting module information, ensure your Verilog code follows standard formatting:
-```verilog
-module module_name (
-    input wire signal_name,
-    output wire signal_name
-);
-```
-
-## Contributing
-
-Contributions are welcome! Areas for improvement:
-- Additional LLM provider support
-- Enhanced test pattern generation strategies
-- Support for sequential circuits and FSMs
-- Waveform generation and analysis
-
-## License
-
-This project is open source. Please check the repository for license details.
-
-## Acknowledgments
-
-This project demonstrates the power of LLMs in hardware verification and testbench generation.
+Technical references: [Covered score options](https://covered.sourceforge.net/user/chapter.score.html)
+and [OpenAI Responses API](https://developers.openai.com/api/reference/python/resources/responses/methods/create).

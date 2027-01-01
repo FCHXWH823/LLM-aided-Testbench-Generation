@@ -52,3 +52,12 @@ Thumbs.db
 tmp/
 *.tmp
 *.log
+
+# Local credentials and generated simulator data
+.secrets/
+.scret/
+api-key.txt
+api-ket.txt
+*.vcd
+*.cdd
+*.vvp
