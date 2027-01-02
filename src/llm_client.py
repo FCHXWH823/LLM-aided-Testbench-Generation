@@ -23,7 +23,7 @@ class LLMClient:
     def is_available(self):
         return bool(self.api_key and self.api_key.strip())
 
-    def generate(self, prompt, system_prompt=None, temperature=0.3, max_tokens=4000):
+    def generate(self, prompt, system_prompt=None, temperature=0.3, max_tokens=4000, response_schema=None):
         if not self.is_available():
             raise ValueError("Set OPENAI_API_KEY or provide --api-key-file; no mock generation is performed")
         if self.client is None:
@@ -31,11 +31,17 @@ class LLMClient:
             self.client = OpenAI(api_key=self.api_key, max_retries=0, timeout=90)
         record = dict(model=self.model, prompt=redact(prompt, self.api_key),
                       system=redact(system_prompt or "", self.api_key), max_output_tokens=max_tokens)
+        if response_schema is not None:
+            record['response_schema'] = response_schema
         self.history.append(record)
         try:
+            options = {}
+            if response_schema is not None:
+                options['text'] = {'format': {'type': 'json_schema', 'name': 'input_patterns',
+                                             'strict': True, 'schema': response_schema}}
             response = self.client.responses.create(
                 model=self.model, input=prompt, instructions=system_prompt or "",
-                temperature=temperature, max_output_tokens=max_tokens, store=False)
+                temperature=temperature, max_output_tokens=max_tokens, store=False, **options)
             record["usage"] = response.usage.model_dump() if response.usage else {}
             record["status"] = response.status
             record["response"] = redact(response.output_text, self.api_key)

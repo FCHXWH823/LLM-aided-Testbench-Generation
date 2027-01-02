@@ -37,8 +37,9 @@ recomputes golden outputs, renders all checks, simulates the accumulated suite,
 and measures the resulting DUT waveform. Golden mismatches stop the loop;
 the system does not rewrite the reference to match buggy RTL.
 
-The original model-authored testbench is retained for inspection. The executable
-stimulus and final checks are rendered from the validated JSON so that coverage,
+The model returns only a structured `{"patterns":[...]}` JSON object. Its schema
+comes from the declared input ports; values are decimal JSON integers. The
+initial stimulus and final checks are rendered from that validated JSON so that coverage,
 reference outputs, and functional checking use the same inputs. No extra model
 call is needed to insert comparisons.
 
@@ -130,7 +131,6 @@ output/
   dut.v                          # unchanged input RTL
   module_info.json               # declared interface and widths
   llm_initial_response.txt        # live initial response, when generated
-  testbench_llm_initial.v         # model-authored stimulus, for inspection
   testbench_initial.v             # harness rendered from validated patterns
   golden_model.py                 # one frozen reference
   test_patterns.json              # latest accumulated inputs
@@ -228,3 +228,18 @@ Real API run results are documented in [VALIDATION.md](VALIDATION.md).
 
 Technical references: [Covered score options](https://covered.sourceforge.net/user/chapter.score.html)
 and [OpenAI Responses API](https://developers.openai.com/api/reference/python/resources/responses/methods/create).
+
+## Pattern output contract
+
+Initial and refinement requests now ask only for `{"patterns":[...]}` and send a
+JSON schema to the model. The model does not generate a second Verilog testbench
+alongside JSON. This avoids mixing Verilog literals such as `4'hf` into JSON;
+use decimal `15`. Port names, values and pattern counts are still checked by the
+host. Legacy JSON arrays and the previous fenced `TEST_PATTERNS` format remain
+readable, but invalid expressions/literals are never evaluated or silently fixed.
+No automatic generation retry is made after a parse/validation error. The CLI
+retains the provider’s final response in `llm_calls.json`; the GUIDE webpage can
+show that reply and its validation error as a failed generation attempt.
+
+The SDK path uses the [OpenAI structured-output contract](https://developers.openai.com/api/docs/guides/structured-outputs).
+The GUIDE adapter also uses the corresponding schema fields for Claude and Gemini.

@@ -38,5 +38,17 @@ class TestLLMClient(unittest.TestCase):
             client.generate('Generate')
 
 
+    def test_pattern_schema_is_sent_to_responses_without_extra_requests(self):
+        client=LLMClient(api_key='test-key')
+        response=SimpleNamespace(status='completed',output_text='{"patterns":[]}',usage=None)
+        create=Mock(return_value=response)
+        client.client=SimpleNamespace(responses=SimpleNamespace(create=create))
+        schema={'type':'object','properties':{'patterns':{'type':'array','items':{'type':'integer'}}},'required':['patterns'],'additionalProperties':False}
+        client.generate('Return JSON',response_schema=schema)
+        self.assertEqual(create.call_count,1)
+        self.assertEqual(create.call_args.kwargs['text']['format']['schema'],schema)
+        self.assertTrue(create.call_args.kwargs['text']['format']['strict'])
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -26,7 +26,7 @@ class FixtureLLM:
 
     def generate(self, prompt, system_prompt=None, **kwargs):
         self.history.append(dict(prompt=prompt, system=system_prompt))
-        if 'TEST_PATTERNS:' in prompt:
+        if 'Generate directed input patterns' in prompt:
             return 'TESTBENCH_CODE:\n```verilog\n// authored test fixture\n```\nTEST_PATTERNS:\n```json\n' + (FIXTURE/'test_patterns.json').read_text() + '\n```'
         if 'additional input objects' in prompt:
             return json.dumps(self.refinement if self.refinement is not None else

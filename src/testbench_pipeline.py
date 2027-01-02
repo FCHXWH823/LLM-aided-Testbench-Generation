@@ -69,7 +69,8 @@ class TestbenchPipeline:
                 generated = self.testbench_gen.generate_testbench(description, verilog_code)
                 patterns, initial = generated['test_patterns'], generated['testbench_code']
                 save('llm_initial_response.txt', generated['raw_response'])
-                save('testbench_llm_initial.v', generated['llm_testbench_code'])
+                if generated.get('llm_testbench_code'):
+                    save('testbench_llm_initial.v', generated['llm_testbench_code'])
                 print('[2] Generate Python golden model from specification and interface only')
                 python_code = self.golden_gen.generate_python_model(description, info)
             save('testbench_initial.v', initial)
