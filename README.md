@@ -7,21 +7,29 @@ using measured feedback from Icarus Verilog and Covered.
 ## Flow
 
 ```mermaid
+%%{init: {"htmlLabels": false}}%%
 flowchart TD
-    A[Specification + unchanged DUT RTL] --> B[LLM: initial input patterns]
-    A --> C[LLM: Python golden model from specification and interface]
-    B --> D[Validate and save JSON patterns]
-    C --> E[Compute expected outputs in a bounded Python worker]
+    A["Specification<br/>+ fixed DUT"] --> B["LLM: generate<br/>input patterns"]
+    A --> C["LLM: generate<br/>golden model"]
+    B --> D["Validate and<br/>save patterns"]
+    C --> E["Compute<br/>golden outputs"]
     D --> E
-    E --> F[Render stimulus and checks for every output]
-    F --> G[Icarus: compile and simulate, save VCD]
-    G --> H[Covered: DUT line, toggle and expression coverage]
-    H --> I{Golden checks pass and coverage targets met?}
-    I -->|Yes| J[Save results and stop]
-    I -->|Functional or tool failure| K[Save evidence for diagnosis and stop]
-    I -->|Coverage gaps and budget left| L[LLM: add patterns using actual missed coverage]
+    E --> F["Render tests<br/>and checks"]
+    F --> G["Icarus: run<br/>and save VCD"]
+    G --> H["Covered: score<br/>DUT coverage"]
+    H --> I{"Functional<br/>checks pass?"}
+    I -->|No| K["Save evidence<br/>and stop"]
+    I -->|Yes| M{"Coverage<br/>targets met?"}
+    M -->|Yes| J["Save results<br/>and stop"]
+    M -->|No| N{"Budget<br/>remaining?"}
+    N -->|No| K
+    N -->|Yes| L["LLM: add tests<br/>from feedback"]
     L --> D
 ```
+
+Golden-model generation uses the specification and interface. Icarus compiles
+and simulates the self-checking tests; Covered measures DUT line, toggle and
+expression coverage. Tool errors stop the run and preserve diagnostic evidence.
 
 The DUT and golden model stay fixed during refinement. All old input patterns
 are preserved; additional patterns are validated and deduplicated. Every round
